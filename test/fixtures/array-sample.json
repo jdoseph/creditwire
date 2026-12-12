@@ -1,0 +1,38 @@
+{
+  "_comment": "ASSUMED SHAPE, NOT A RECORDED RESPONSE. Hand-written, fictional data. Verify against docs.array.com once partner access exists.",
+  "reportDate": "2026-12-01",
+  "scores": [
+    { "bureau": "TransUnion", "model": "VantageScore 3.0", "score": 712, "min": 300, "max": 850, "factors": ["Balances are high relative to limits"] },
+    { "bureau": "Equifax", "model": "VantageScore 3.0", "score": 705, "factors": [] },
+    { "bureau": "Mystery Bureau", "model": "X", "score": 600 }
+  ],
+  "tradelines": [
+    {
+      "id": "tl-1",
+      "bureaus": ["TransUnion", "Equifax"],
+      "creditor": "Example Bank Visa",
+      "accountType": "credit_card",
+      "status": "open",
+      "openedDate": "2019-03-15",
+      "balance": 1800,
+      "creditLimit": 6000,
+      "monthlyPayment": 55,
+      "paymentHistory": [
+        { "month": "2026-10", "status": "ok" },
+        { "month": "2026-09", "status": "30" },
+        { "month": "2026-08", "status": "bogus" }
+      ],
+      "authorizedUser": false,
+      "lastReported": "2026-11-28",
+      "futureField": "ignored"
+    },
+    { "id": "tl-2", "creditor": "Broken Entry", "accountType": "spaceship", "status": "open", "openedDate": "2020-01-01" }
+  ],
+  "inquiries": [
+    { "id": "inq-1", "bureau": "Experian", "creditor": "Example Auto Finance", "date": "2026-06-02", "type": "hard" }
+  ],
+  "collections": [
+    { "id": "col-1", "bureaus": ["Experian"], "agency": "Example Recovery LLC", "originalCreditor": "Example Clinic", "amount": 240, "openedDate": "2025-02-10", "status": "unpaid", "medical": true }
+  ],
+  "publicRecords": []
+}

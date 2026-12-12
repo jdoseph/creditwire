@@ -3,6 +3,7 @@ import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { TokenStore, resolveHome } from "./auth.js";
 import { allowedOriginsFromEnv, startHttp } from "./http.js";
+import { ArrayProvider, fromEnv } from "./providers/array.js";
 import { FixtureProvider } from "./providers/fixture.js";
 import type { CreditProvider } from "./providers/provider.js";
 import { createServer } from "./server.js";
@@ -10,7 +11,8 @@ import { createServer } from "./server.js";
 function selectProvider(): CreditProvider {
   const name = process.env["CREDITWIRE_PROVIDER"] ?? "fixture";
   if (name === "fixture") return new FixtureProvider();
-  throw new Error(`Unknown CREDITWIRE_PROVIDER "${name}" (supported: fixture)`);
+  if (name === "array") return new ArrayProvider(fromEnv());
+  throw new Error(`Unknown CREDITWIRE_PROVIDER "${name}" (supported: fixture, array)`);
 }
 
 function tokenCommand(action: string | undefined, args: string[], store: TokenStore, label: string): void {
