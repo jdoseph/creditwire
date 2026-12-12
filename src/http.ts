@@ -1,3 +1,4 @@
+import { isIPv4 } from "node:net";
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { TokenStore } from "./auth.js";
@@ -11,23 +12,43 @@ export interface HttpOptions {
   store: TokenStore;
   now?: () => Date;
   allowedOrigins?: string[];
+  allowedHosts?: string[];
+  allowRemote?: boolean;
   log?: (line: string) => void;
 }
 
-const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
 export function isLoopbackHost(host: string): boolean {
-  return LOOPBACK_HOSTS.has(host) || host.startsWith("127.");
+  const h = host.toLowerCase().replace(/^\[(.*)\]$/, "$1");
+  return h === "localhost" || h === "::1" || (isIPv4(h) && h.startsWith("127."));
 }
 
 export function allowedOriginsFromEnv(): string[] {
   return (process.env["CREDITWIRE_ALLOWED_ORIGINS"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
 }
 
+export function allowedHostsFromEnv(): string[] {
+  return (process.env["CREDITWIRE_ALLOWED_HOSTS"] ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 function originAllowed(origin: string, extra: string[]): boolean {
   if (extra.includes(origin)) return true;
   try {
-    return isLoopbackHost(new URL(origin).hostname);
+    const url = new URL(origin);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+    return isLoopbackHost(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function hostAllowed(header: string | undefined, extra: string[]): boolean {
+  if (!header) return false;
+  try {
+    const hostname = new URL(`http://${header}`).hostname.toLowerCase();
+    return isLoopbackHost(hostname) || extra.includes(hostname);
   } catch {
     return false;
   }
@@ -58,7 +79,7 @@ function bearerToken(req: IncomingMessage): string | undefined {
 }
 
 export function createHttpApp(options: HttpOptions): Server {
-  const { provider, store, now, allowedOrigins = [], log = (line) => console.error(line) } = options;
+  const { provider, store, now, allowedOrigins = [], allowedHosts = [], allowRemote = false, log = (line) => console.error(line) } = options;
 
   async function handleMcp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const origin = req.headers.origin;
@@ -66,8 +87,9 @@ export function createHttpApp(options: HttpOptions): Server {
       return send(res, 403, { error: "Origin not allowed" });
     }
     const token = bearerToken(req);
-    if (!token) log("creditwire: auth failure (no token)");
-    if (!token || !store.verify(token)) {
+    const valid = token !== undefined && store.verify(token);
+    if (!valid) {
+      log(token ? "creditwire: auth failure (invalid or revoked token)" : "creditwire: auth failure (no token)");
       return send(res, 401, { error: "Unauthorized" }, { "www-authenticate": "Bearer" });
     }
     if (req.method !== "POST" && req.method !== "GET" && req.method !== "DELETE") {
@@ -99,6 +121,9 @@ export function createHttpApp(options: HttpOptions): Server {
   return createHttpServer((req, res) => {
     const path = req.url?.split("?")[0];
     res.on("finish", () => log(`creditwire: ${req.method} ${path} ${res.statusCode}`));
+    if (!allowRemote && !hostAllowed(req.headers.host, allowedHosts)) {
+      return send(res, 403, { error: "Host not allowed" });
+    }
     if (path === "/healthz" && req.method === "GET") return send(res, 200, { ok: true });
     if (path !== "/mcp") return send(res, 404, { error: "Not found" });
     handleMcp(req, res).catch(() => {

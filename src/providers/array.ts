@@ -85,7 +85,7 @@ export class ArrayProvider implements CreditProvider {
     if (userToken) headers["x-credmo-user-token"] = userToken;
     let response: Response;
     try {
-      response = await this.#fetch(url, { method: "GET", headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
+      response = await this.#fetch(url, { method: "GET", headers, redirect: "error", signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (error) {
       const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
       throw new ArrayError(timedOut ? `Array request timed out after ${TIMEOUT_MS / 1000}s` : "Array request failed (network error)");

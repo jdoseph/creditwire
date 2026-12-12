@@ -2,7 +2,7 @@
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { TokenStore, resolveHome } from "./auth.js";
-import { allowedOriginsFromEnv, startHttp } from "./http.js";
+import { allowedHostsFromEnv, allowedOriginsFromEnv, startHttp } from "./http.js";
 import { ArrayProvider, fromEnv } from "./providers/array.js";
 import { FixtureProvider } from "./providers/fixture.js";
 import type { CreditProvider } from "./providers/provider.js";
@@ -65,6 +65,7 @@ async function main(): Promise<void> {
       host: values.host,
       allowRemote: values["allow-remote"],
       allowedOrigins: allowedOriginsFromEnv(),
+      allowedHosts: allowedHostsFromEnv(),
     });
     console.error(`creditwire: http server listening on ${values.host}:${port}/mcp (provider: ${provider.name})`);
   } else if (command === "token") {

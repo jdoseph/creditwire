@@ -50,7 +50,7 @@ function entry(balance: number, limit: number): UtilizationEntry {
     balance,
     limit,
     percent: round1(percent),
-    band: utilizationBand(percent),
+    band: utilizationBand(round1(percent)),
     payDownTo30: Math.max(0, Math.ceil(balance - limit * 0.3)),
     payDownTo10: Math.max(0, Math.ceil(balance - limit * 0.1)),
   };
@@ -113,7 +113,14 @@ const PUBLIC_RECORD_LABEL: Record<PublicRecordType, string> = {
 };
 
 function latePayments(t: Tradeline): { month: string; status: PaymentStatus }[] {
-  return t.paymentHistory.filter((p) => LATE_LABEL[p.status] !== undefined);
+  return t.paymentHistory.filter((p) => p.status !== "chargeoff" && LATE_LABEL[p.status] !== undefined);
+}
+
+function chargeoffMonth(t: Tradeline): string | undefined {
+  return t.paymentHistory
+    .filter((p) => p.status === "chargeoff")
+    .map((p) => p.month)
+    .sort()[0];
 }
 
 export function negativeItems(snapshot: CreditSnapshot): NegativeItem[] {
@@ -136,6 +143,7 @@ export function negativeItems(snapshot: CreditSnapshot): NegativeItem[] {
         bureau: t.bureau,
         description: `${t.creditor} is ${t.status === "charged_off" ? "charged off" : "in collections"} (balance ${usd(t.balance)})`,
         severity: "high",
+        ...(chargeoffMonth(t) ? { date: `${chargeoffMonth(t)}-01` } : {}),
       });
     }
   }
@@ -268,7 +276,8 @@ export function upcomingDropoffs(snapshot: CreditSnapshot, now: string, withinMo
       });
     }
     if (t.status === "charged_off" || t.status === "in_collections") {
-      const date = t.paymentHistory.find((p) => p.status === "chargeoff")?.month.concat("-01") ?? t.closedOn;
+      const month = chargeoffMonth(t);
+      const date = month ? `${month}-01` : t.closedOn;
       if (date) {
         candidates.push({
           item: `${t.creditor} (${t.status === "charged_off" ? "charged off" : "in collections"})`,
@@ -421,7 +430,7 @@ function lateKeys(snapshot: CreditSnapshot): Map<string, string> {
   const keys = new Map<string, string>();
   for (const t of snapshot.tradelines) {
     for (const { month, status } of latePayments(t)) {
-      keys.set(`${t.id}:${month}`, `${t.creditor}: ${LATE_LABEL[status]} in ${month}`);
+      keys.set(`${t.id}:${month}:${status}`, `${t.creditor}: ${LATE_LABEL[status]} in ${month}`);
     }
   }
   return keys;
@@ -439,8 +448,10 @@ function derogatoryDriver(older: CreditSnapshot, newer: CreditSnapshot): RankedD
   const oldStatus = new Map(older.tradelines.map((t) => [t.id, t.status]));
   for (const t of newer.tradelines) {
     const was = oldStatus.get(t.id);
-    if (was && was !== t.status && (t.status === "charged_off" || t.status === "in_collections")) {
-      evidence.push(`${t.creditor} changed from ${was} to ${t.status}.`);
+    if (was !== t.status && (t.status === "charged_off" || t.status === "in_collections")) {
+      evidence.push(
+        was ? `${t.creditor} changed from ${was} to ${t.status}.` : `${t.creditor} newly appears as ${t.status}.`,
+      );
     }
   }
   if (evidence.length === 0) return null;
@@ -513,10 +524,12 @@ function accountDrivers(older: CreditSnapshot, newer: CreditSnapshot): RankedDri
   }
   const closed = newer.tradelines.filter((t) => {
     const was = oldById.get(t.id);
-    return was?.status === "open" && t.status !== "open";
+    return was?.status === "open" && (t.status === "closed" || t.status === "paid_off");
   });
   if (closed.length > 0) {
-    const lostLimit = closed.filter((t) => REVOLVING.has(t.type)).reduce((sum, t) => sum + (t.creditLimit ?? 0), 0);
+    const lostLimit = closed
+      .filter((t) => REVOLVING.has(t.type))
+      .reduce((sum, t) => sum + (oldById.get(t.id)?.creditLimit ?? 0), 0);
     drivers.push({
       rank: 40,
       driver: {
@@ -540,7 +553,7 @@ function installmentDriver(older: CreditSnapshot, newer: CreditSnapshot): Ranked
     s.tradelines.filter((t) => t.status === "open" && !REVOLVING.has(t.type)).reduce((sum, t) => sum + t.balance, 0);
   const before = total(older);
   const after = total(newer);
-  if (before === 0 || Math.abs(after - before) / before < 0.05) return null;
+  if (before === 0 ? after === 0 : Math.abs(after - before) / before < 0.05) return null;
   return {
     rank: 20,
     driver: {

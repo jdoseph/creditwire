@@ -17,7 +17,7 @@ npm install
 npm run build
 ```
 
-With no configuration the server uses the fixture provider ("Alex Example", twelve monthly pulls, a score that drops about 30 points in the latest one). Every response says it is example data.
+With no configuration the server uses the fixture provider (twelve monthly pulls, a score that drops about 30 points in the latest one). Every response says it is example data.
 
 ### Claude Desktop (stdio)
 
@@ -82,7 +82,7 @@ All twelve tools are read-only and carry the MCP annotations `readOnlyHint: true
 | `utilization_summary` | Overall and per-card utilization, and what paying down to 30% or 10% would take |
 | `negative_items` | Late payments, charge-offs, collections, public records |
 | `hard_inquiries` | Hard inquiries in the last 24 months and when each ages off |
-| `upcoming_dropoffs` | Negative items and inquiries that will leave the report within N months |
+| `upcoming_dropoffs` | Negative items and inquiries that will leave the report within N months, plus closed accounts in good standing aging off after 10 years |
 | `account_age_summary` | Average, oldest and newest open account |
 | `data_sources` | Which provider is in use, last pull date, and what is not exposed |
 
@@ -93,8 +93,8 @@ Explanations are computed from the report data. Only the observed score change i
 - **Read-only by construction.** The provider interface has two methods, `listSnapshots` and `getSnapshot`. There is no code path that disputes, orders, or writes. A test pins the tool names and annotations so a mutating tool cannot be added by accident.
 - **Minimal data.** The report model has no SSN, date of birth or address, and no full account numbers.
 - **Tokens are hashed.** Bearer tokens are 32 random bytes. Only a SHA-256 hash, a label and timestamps are stored, in `~/.creditwire/tokens.json` (mode 0600, override with `CREDITWIRE_HOME`). The plaintext is shown once at creation. Verification uses a constant-time compare and revoked tokens fail immediately.
-- **HTTP hardening.** The server binds to 127.0.0.1 and refuses other addresses unless you pass `--allow-remote`. Browser `Origin` headers must be localhost unless listed in `CREDITWIRE_ALLOWED_ORIGINS`. Request bodies are capped at 1 MB. `/healthz` is the only unauthenticated route and returns `{"ok":true}`. The server speaks plain HTTP, so terminate TLS in front of it.
-- **No report contents in logs.** Logs go to stderr and contain only startup lines, request method, path and status, and auth failures. A test runs the stdio server and checks that creditor names never reach stderr.
+- **HTTP hardening.** The server binds to 127.0.0.1 and refuses other addresses unless you pass `--allow-remote`. Loopback is matched exactly (`localhost`, `::1`, or a real `127.0.0.0/8` IPv4 address; lookalikes such as `127.evil.com` are rejected). Browser `Origin` headers must be http(s) loopback unless listed in `CREDITWIRE_ALLOWED_ORIGINS`. The `Host` header must also be loopback or listed in `CREDITWIRE_ALLOWED_HOSTS` (comma-separated hostnames) to defeat DNS rebinding, including for `/healthz`; with `--allow-remote` the Host check is skipped but bearer auth still applies. Request bodies are capped at 1 MB. `/healthz` is the only unauthenticated route and returns `{"ok":true}`. The server speaks plain HTTP, so terminate TLS in front of it.
+- **No report contents in logs.** Logs go to stderr and contain only startup lines, request method, path and status, and auth failures (missing, invalid or revoked token; never the token or header value). A test runs the stdio server and checks that creditor names never reach stderr.
 - **The model provider sees your data.** Whatever a tool returns is sent to the AI service behind your client. Read that service's retention and training settings before you connect a real report.
 
 ## Compliance notes

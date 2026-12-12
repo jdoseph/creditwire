@@ -59,14 +59,21 @@ export class TokenStore {
     const records = this.read();
     let found: TokenRecord | undefined;
     for (const record of records) {
-      if (timingSafeEqual(presented, Buffer.from(record.hash, "hex")) && !record.revokedAt) found = record;
+      const stored = Buffer.from(typeof record.hash === "string" ? record.hash : "", "hex");
+      if (stored.length !== presented.length) continue;
+      if (timingSafeEqual(presented, stored) && !record.revokedAt) found = record;
     }
     if (!found) return false;
     const now = this.now();
     const last = found.lastUsedAt ? Date.parse(found.lastUsedAt) : 0;
     if (now.getTime() - last >= LAST_USED_GRANULARITY_MS) {
-      found.lastUsedAt = now.toISOString();
-      this.write(records);
+      // Re-read just before writing so a concurrent revoke is never undone.
+      const fresh = this.read();
+      const target = fresh.find((r) => r.id === found.id);
+      if (target && !target.revokedAt) {
+        target.lastUsedAt = now.toISOString();
+        this.write(fresh);
+      }
     }
     return true;
   }

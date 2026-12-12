@@ -39,6 +39,7 @@ describe("ArrayProvider requests", () => {
     expect(s.calls).toHaveLength(1);
     const { url, init } = s.calls[0] as Call;
     expect(init.method).toBe("GET");
+    expect(init.redirect).toBe("error");
     expect(init.body).toBeUndefined();
     expect(url.origin + url.pathname).toBe("https://sandbox.array.io/api/report/v2");
     expect(Object.fromEntries(url.searchParams)).toEqual({ reportKey: "REPORTKEY-456", displayToken: "DISPLAY-789" });
