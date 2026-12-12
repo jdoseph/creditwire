@@ -128,6 +128,7 @@ This is a summary of what I found, not legal advice.
 ```sh
 npm run typecheck
 npm test        # builds first, then runs unit tests and real-MCP-client tests over memory, stdio and HTTP
+npm run smoke   # real MCP client against the built stdio server: lists tools, calls three
 ```
 
 ## License
